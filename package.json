@@ -1,0 +1,12 @@
+{
+  "name": "guau-osm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Horneado diario de artefactos OSM de Uruguay para la app Guau",
+  "scripts": {
+    "bake": "node tools/bake.mjs"
+  },
+  "dependencies": {
+    "osm-pbf-parser": "2.3.0"
+  }
+}

@@ -1,0 +1,143 @@
+name: bake
+
+on:
+  schedule:
+    # Geofabrik publica el PBF uruguayo a última hora UTC; 05:17 UTC ya está.
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Hornear aunque el PBF no haya cambiado"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bake
+  cancel-in-progress: false
+
+env:
+  PBF_URL: https://download.geofabrik.de/south-america/uruguay-latest.osm.pbf
+  ASSE_URL: https://catalogodatos.gub.uy/dataset/221eb86a-e895-4eec-8e88-b01e36ca7c13/resource/56ef20ed-7c9d-4df5-9210-18a3405b1361/download/unidades_asistenciales.geojson
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Checkout gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+        continue-on-error: true
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: repo/package-lock.json
+
+      - name: Instalar
+        working-directory: repo
+        run: npm ci
+
+      - name: HEAD condicional
+        id: head
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          curl -sS -D work/headers.txt -o /dev/null -L -I "$PBF_URL"
+          lm=$(awk 'tolower($0) ~ /^last-modified:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); v=$0 } END { print v }' work/headers.txt)
+          etag=$(awk 'tolower($0) ~ /^etag:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); v=$0 } END { print v }' work/headers.txt)
+          echo "last_modified=$lm" >> "$GITHUB_OUTPUT"
+          echo "etag=$etag" >> "$GITHUB_OUTPUT"
+          prev_lm=""
+          prev_etag=""
+          if [ -f pages/latest.json ]; then
+            prev_lm=$(node -e 'const fs=require("fs"); try { const j=JSON.parse(fs.readFileSync("pages/latest.json","utf8")); process.stdout.write(j?.pbf?.lastModified ?? "") } catch {}')
+            prev_etag=$(node -e 'const fs=require("fs"); try { const j=JSON.parse(fs.readFileSync("pages/latest.json","utf8")); process.stdout.write(j?.pbf?.etag ?? "") } catch {}')
+          fi
+          skip=false
+          if [ "${{ inputs.force }}" != "true" ] && [ -n "$lm" ] && [ "$lm" = "$prev_lm" ] && [ -n "$etag" ] && [ "$etag" = "$prev_etag" ]; then
+            skip=true
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "PBF Last-Modified: $lm"
+          echo "PBF ETag: $etag"
+          echo "previo: $prev_lm / $prev_etag"
+          echo "skip=$skip"
+
+      - name: Bajar PBF y ASSE
+        id: pbf
+        if: steps.head.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          final=$(curl -sS -o /dev/null -w '%{url_effective}' -L -I "$PBF_URL")
+          name=$(basename "$final")
+          if [[ ! "$name" =~ ^uruguay-[0-9]{6}\.osm\.pbf$ ]]; then
+            lm="${{ steps.head.outputs.last_modified }}"
+            if [ -n "$lm" ]; then
+              name="uruguay-$(date -u -d "$lm" +%y%m%d).osm.pbf"
+            else
+              name="uruguay-latest.osm.pbf"
+            fi
+          fi
+          echo "pbf_name=$name" >> "$GITHUB_OUTPUT"
+          echo "final_url=$final" >> "$GITHUB_OUTPUT"
+          echo "Bajando $PBF_URL -> work/$name"
+          curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 -o "work/$name" "$PBF_URL"
+          curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 -o work/asse-uy.geojson "$ASSE_URL"
+          ls -l "work/$name" work/asse-uy.geojson
+
+      - name: Hornear y publicar
+        if: steps.head.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(
+            --pbf "work/${{ steps.pbf.outputs.pbf_name }}"
+            --asse work/asse-uy.geojson
+            --pages pages
+            --prev pages/latest.json
+            --pbf-url "${{ steps.pbf.outputs.final_url }}"
+            --pbf-last-modified "${{ steps.head.outputs.last_modified }}"
+            --pbf-etag "${{ steps.head.outputs.etag }}"
+          )
+          lm="${{ steps.head.outputs.last_modified }}"
+          if [ -n "$lm" ]; then
+            args+=(--pbf-fecha "$(date -u -d "$lm" +%F)")
+          fi
+          node repo/tools/bake.mjs "${args[@]}"
+
+      - name: Commit gh-pages
+        if: steps.head.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Sin cambios para publicar"
+          else
+            git commit -m "bake $(date -u +%F)"
+            git push origin HEAD:gh-pages
+          fi
+
+      - name: Resumen
+        if: always()
+        shell: bash
+        run: |
+          echo "PBF sin cambios: ${{ steps.head.outputs.skip }}"
+          echo "PBF: ${{ steps.head.outputs.last_modified }}"
