@@ -57,7 +57,7 @@ jobs:
           mkdir -p work
           curl -sS -D work/headers.txt -o /dev/null -L -I "$PBF_URL"
           lm=$(awk 'tolower($0) ~ /^last-modified:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); v=$0 } END { print v }' work/headers.txt)
-          etag=$(awk 'tolower($0) ~ /^etag:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); v=$0 } END { print v }' work/headers.txt)
+          etag=$(awk 'tolower($0) ~ /^etag:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); gsub(/"/, ""); v=$0 } END { print v }' work/headers.txt)
           echo "last_modified=$lm" >> "$GITHUB_OUTPUT"
           echo "etag=$etag" >> "$GITHUB_OUTPUT"
           prev_lm=""
