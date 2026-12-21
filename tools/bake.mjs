@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Horneado diario de los 5 artefactos OSM de Uruguay y publicación
+// Horneado diario de los 6 artefactos OSM de Uruguay y publicación
 // content-addressed en GitHub Pages. El teléfono NUNCA baja el PBF: este
 // script corre en el job (o a mano), deja `blobs/<sha256>.json` inmutables y
 // escribe `latest.json` AL FINAL (rename atómico). Retención: 2 generaciones.
@@ -111,6 +111,19 @@ function validar(nombre, json, archivo) {
     if (!Array.isArray(json.predios) || json.predios.length < 20) throw new Error(`${archivo}: parkings ${json.predios?.length ?? 0} (mínimo 20)`);
     return json.predios.length;
   }
+  if (nombre === "ruteo-uy") {
+    if (json.v !== 1) throw new Error(`${archivo}: se esperaba v1, vino v${json.v}`);
+    if (!Array.isArray(json.ways) || json.ways.length < 80000) throw new Error(`${archivo}: vías ${json.ways?.length ?? 0} (mínimo 80000)`);
+    for (const w of json.ways) {
+      if (
+        !Array.isArray(w) || w.length !== 3 ||
+        !Number.isInteger(w[0]) || w[0] <= 0 ||
+        (w[1] !== -1 && w[1] !== 0 && w[1] !== 1) ||
+        !Number.isInteger(w[2]) || w[2] < 0 || w[2] > 65535
+      ) throw new Error(`${archivo}: vía inválida ${JSON.stringify(w)}`);
+    }
+    return json.ways.length;
+  }
   throw new Error(`bake: artefacto desconocido ${nombre}`);
 }
 
@@ -145,6 +158,12 @@ const DEFS = [
     herramienta: "parkings-techados.mjs",
     archivo: "parkings-techados.json",
     args: ["--in", PBF, "--out", path.join(OUT, "parkings-techados.json")],
+  },
+  {
+    nombre: "ruteo-uy",
+    herramienta: "ruteo-uy.mjs",
+    archivo: "ruteo-uy.json",
+    args: ["--in", PBF, "--out", path.join(OUT, "ruteo-uy.json")],
   },
 ];
 

@@ -14,6 +14,7 @@ al día, hornea los JSON y los publica en GitHub Pages. La app solo consulta
 | `radares-osm-uy` | nodos `highway=speed_camera` con sus tags completos | OSM (capa comunidad, sin verificar) |
 | `lugares-uy` | localidades, barrios y balnearios (`place=*` con nombre) | OSM |
 | `parkings-techados` | `amenity=parking` con `parking=underground` o `multi-storey` | OSM |
+| `ruteo-uy` | `[wayId, oneway, maxspeed]` de todas las vías drivables, con los mismos defaults OSM del grafo G3B1 | OSM |
 
 ## Estructura publicada
 
@@ -23,7 +24,7 @@ blobs/<sha256>.json         contenido inmutable, direccionado por SHA-256
 .nojekyll                   GitHub Pages sirve los JSON tal cual
 ```
 
-`latest.json` tiene esta forma (la app valida `v: 1` y los 5 nombres):
+`latest.json` tiene esta forma (la app valida `v: 1` y los 6 nombres):
 
 ```json
 {
@@ -59,12 +60,20 @@ GitHub Actions corre una vez al día (`05:17 UTC`) y también a mano
 Geofabrik y compara `Last-Modified` y `ETag` con `latest.json`:
 
 - si no cambió, **no descarga, no hornea y no publica**;
-- si cambió, baja el PBF (~57 MB) y el GeoJSON de ASSE, hornea los 5 artefactos
+- si cambió, baja el PBF (~57 MB) y el GeoJSON de ASSE, hornea los 6 artefactos
   y publica una generación nueva.
 
 La app hace `GET` condicional de `latest.json` (`If-None-Match`): un `304` no
 baja nada. Si hay generación nueva, baja solo los blobs con SHA distinto. El
-peor caso de los 5 artefactos es ~1,0 MB raw / ~310 KB gzip.
+peor caso de los 6 artefactos es ~3,0 MB raw / ~640 KB gzip (de los cuales
+`ruteo-uy` es ~2,0 MB raw / ~330 KB gzip, y ni se baja si no cambió).
+
+`ruteo-uy` es la capa diaria del grafo de ruteo: la app aplica `oneway` y
+`maxspeed` sobre el G3B1 embebido (`assets/grafo-uy-v3.bin`) y reconstruye el
+CSR dirigido al vuelo. Geometría, vías nuevas, nombres, restricciones y demás
+atributos siguen viajando en el APK: para incorporarlos hay que rehornear el
+grafo (`tools/extract-uy.mjs` → `tools/_grafo-v3.mjs` → `tools/_grafo-pack.mjs`
+en el repo Guau).
 
 ## Fuentes y licencias
 
