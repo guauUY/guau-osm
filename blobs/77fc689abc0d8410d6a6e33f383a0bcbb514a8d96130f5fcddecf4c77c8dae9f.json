@@ -1,6 +1,6 @@
 {
  "fuente": "OpenStreetMap (ODbL) via Geofabrik uruguay-latest — capa comunidad, sin verificar",
- "cosecha": "2026-12-23",
+ "cosecha": "2026-12-25",
  "elements": [
   {
    "type": "node",
@@ -632,7 +632,7 @@
    "lon": -58.00403850000001,
    "tags": {
     "highway": "speed_camera",
-    "maxspeed": "45"
+    "maxspeed": "50"
    }
   },
   {
@@ -2437,6 +2437,16 @@
    "tags": {
     "highway": "speed_camera",
     "maxspeed": "90"
+   }
+  },
+  {
+   "type": "node",
+   "id": 14521534544,
+   "lat": -33.5174114,
+   "lon": -58.2008986,
+   "tags": {
+    "highway": "speed_camera",
+    "maxspeed": "25"
    }
   }
  ]
